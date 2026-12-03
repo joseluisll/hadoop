@@ -18,7 +18,8 @@
 name: Image Cache
 
 # Security: write privileges are safe since this is triggered only by
-# `push` and `workflow_dispatch` (implying user has write access).
+# `push`, `schedule` and `workflow_dispatch` (implying user has write access,
+# or running the default branch's own code).
 on:
   # Run jobs when a commit is merged
   push:
@@ -30,6 +31,11 @@ on:
       # No Linux image reads these, so they cannot change the cached images.
       - '!dev-support/docker/Dockerfile_windows_10'
       - '!dev-support/docker/vcpkg/**'
+  # Rebuild weekly even when no Dockerfile input changed, so the images pick
+  # up current OS packages instead of staying frozen at their last build.
+  # GitHub runs scheduled workflows on the default branch (trunk) only.
+  schedule:
+    - cron: '23 4 * * 1'
   workflow_dispatch:
 
 jobs:
