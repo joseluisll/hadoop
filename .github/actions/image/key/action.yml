@@ -1,0 +1,62 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Toolchain image key
+
+description: >
+  Content hash identifying the toolchain image of one OS: the files its
+  Dockerfile_<os> build reads (the Dockerfile itself, and what it COPYs).
+  Producers (build_image_cache) and consumers (build_image) must agree on
+  this key, so it is computed only here.
+
+inputs:
+  os:
+    description: >
+      OS key of the toolchain image, i.e. the suffix of dev-support/docker/Dockerfile_<os>
+    required: true
+
+outputs:
+  hash:
+    description: >
+      SHA-256 of the image inputs (64 hex characters).
+    value: ${{ steps.key.outputs.hash }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute toolchain image key
+      id: key
+      shell: bash
+      env:
+        OS: ${{ inputs.os }}
+      # Hash every file the Dockerfile_<os> build reads: the Dockerfile and
+      # its COPY sources. Keep this list in sync with the COPY/ADD lines of
+      # the Linux Dockerfiles: a file they read but this list omits would
+      # not invalidate the image. Other files under dev-support/docker
+      # (README, Windows Dockerfile, vcpkg) do not affect the Linux images.
+      # Paths are hashed together with contents, sorted, so the key is
+      # reproducible outside GitHub Actions with the same command.
+      run: |
+        set -euo pipefail
+        if [[ ! "${OS}" =~ ^[a-z0-9_]+$ || ! -f "dev-support/docker/Dockerfile_${OS}" ]]; then
+          echo "No toolchain image definition dev-support/docker/Dockerfile_${OS}" >&2
+          exit 1
+        fi
+        hash=$(cd dev-support/docker \
+          && find "Dockerfile_${OS}" pkg-resolver hadoop_env_checks.sh -type f -print0 \
+          | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+        echo "hash=${hash}" >> "$GITHUB_OUTPUT"
